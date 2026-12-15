@@ -1,0 +1,21 @@
+# BoT-SORT configuration for Ultralytics YOLO tracking (person-only, Re-ID enabled)
+tracker_type: botsort
+
+# Detection association thresholds
+track_high_thresh: 0.45
+track_low_thresh: 0.10
+new_track_thresh: 0.55
+
+# Keep lost tracks alive for ~2 seconds at 30 FPS
+track_buffer: 60
+match_thresh: 0.80
+fuse_score: True
+
+# Global Motion Compensation for moving FPV camera
+gmc_method: sparseOptFlow
+
+# Re-Identification thresholds
+proximity_thresh: 0.50
+appearance_thresh: 0.25
+with_reid: True
+model: auto

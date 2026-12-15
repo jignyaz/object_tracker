@@ -1,0 +1,115 @@
+# ==============================================================================
+# Autonomous Owner-Following FPV Drone Configuration
+# ==============================================================================
+# Active runtime profile: "SITL" (Windows laptop simulation/testing)
+#                      or "PI5_FLIGHT" (Raspberry Pi 5 onboard flight)
+mode: "SITL"
+
+# ------------------------------------------------------------------------------
+# Environment-Specific Profiles
+# ------------------------------------------------------------------------------
+profiles:
+  SITL:
+    telemetry:
+      # Local ArduPilot/PX4 SITL UDP endpoint for MAVSDK
+      connection_url: "udp://:14540"
+      heartbeat_timeout_s: 15.0
+      telemetry_rate_hz: 20.0
+      offboard_setpoint_hz: 20.0
+    camera:
+      # "opencv" supports USB webcam index (0, 1, ...) or a local video file path
+      backend: "opencv"
+      source: 0
+      width: 640
+      height: 480
+      fps: 30
+    debug:
+      mjpeg_enabled: true
+      mjpeg_host: "127.0.0.1"
+      mjpeg_port: 8080
+      log_level: "DEBUG"
+
+  PI5_FLIGHT:
+    telemetry:
+      # 3.3V UART link between Raspberry Pi 5 (/dev/serial0) and Flight Controller
+      connection_url: "serial:///dev/serial0:921600"
+      heartbeat_timeout_s: 15.0
+      telemetry_rate_hz: 20.0
+      offboard_setpoint_hz: 20.0
+    camera:
+      # "picamera2" for CSI Ribbon Camera on Pi 5, or "v4l2" for USB UVC camera
+      backend: "picamera2"
+      source: 0
+      width: 640
+      height: 480
+      fps: 30
+    debug:
+      # Disabled by default in production flight to minimize CPU/Wi-Fi overhead
+      mjpeg_enabled: false
+      mjpeg_host: "0.0.0.0"
+      mjpeg_port: 8080
+      log_level: "INFO"
+
+# ------------------------------------------------------------------------------
+# Stage 2: Perception (YOLO11n -> NCNN)
+# ------------------------------------------------------------------------------
+perception:
+  model_path: "models/yolo11n_ncnn_model"
+  imgsz: 416
+  conf_threshold: 0.45
+  iou_threshold: 0.45
+  # COCO class 0 = person (ignore all other classes)
+  target_classes: [0]
+
+# ------------------------------------------------------------------------------
+# Stage 3: Tracking & Owner Re-Identification (BoT-SORT + Re-ID)
+# ------------------------------------------------------------------------------
+tracking:
+  tracker: "botsort"
+  with_reid: true
+  # "center_zone" (lock onto person centered at startup) or "click" (UI click)
+  enrollment_mode: "center_zone"
+  center_zone_radius_norm: 0.20
+  enrollment_hold_s: 2.0
+  reid_similarity_threshold: 0.65
+  max_occlusion_s: 2.0
+
+# ------------------------------------------------------------------------------
+# Stage 4: Control, PID Gains & Safety Limits
+# ------------------------------------------------------------------------------
+control:
+  # Desired fraction of frame height occupied by the owner's bounding box
+  target_bbox_height_ratio: 0.45
+  # Normalized error deadband [-deadband, +deadband] where output is zeroed
+  deadband: 0.05
+
+  pid:
+    # Horizontal offset (err_x) -> Yaw rate (deg/s)
+    yaw:
+      kp: 45.0
+      ki: 0.0
+      kd: 5.0
+    # Distance error (err_dist) -> Forward/Backward body velocity vx (m/s)
+    forward_vx:
+      kp: 2.5
+      ki: 0.0
+      kd: 0.3
+    # Vertical offset (err_y) -> Down/Up body velocity vz (m/s, NED: +down, -up)
+    vertical_vz:
+      kp: 1.5
+      ki: 0.0
+      kd: 0.2
+
+  # Hard velocity & angular rate clamps (safety envelope)
+  limits:
+    max_vx_mps: 3.0
+    max_vy_mps: 1.5
+    max_vz_mps: 1.0
+    max_yaw_rate_dps: 45.0
+
+  # Mandatory safety failsafe
+  failsafe:
+    # Command 0 m/s hover if owner is lost for longer than this duration
+    target_loss_timeout_s: 2.0
+    # Minimum offboard setpoint publish frequency
+    command_rate_hz: 20.0
